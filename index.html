@@ -263,7 +263,7 @@ const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 let api;
 // ---- 買い物リスト ⇄ 家にあるもの（本人 2026-11-26）：買ったら家へ・使い切ったら買い物へ・家にある物を買い物に足すと知らせる ----
 // 画面の版。開いたときと表に戻ったときに新しい版が出ていれば読み込み直す（iPhone が古い画面を使い回すため・2026-11-26）
-const APP_VER = '202611272249';
+const APP_VER = '202612060512';
 function checkVer() {
   if (location.protocol !== 'https:') return;
   fetch(location.pathname + '?v=' + Date.now(), { cache: 'no-store' }).then((r) => r.text()).then((t) => {
@@ -347,6 +347,8 @@ if (!KEY_ && LOCAL) {
     clearDone: (list) => { save(load().filter(x => !(x.list === list && x.done))); return all(); },
     addList: (n) => { n = String(n || '').trim(); if (!n) throw new Error('タブの名前を入れてください'); const a = lists(); if (a.includes(n)) throw new Error('同じ名前のタブがもうあります'); a.push(n); localStorage.setItem(LK, JSON.stringify(a)); return all(); },
     getPhoto: (id) => { const u = pget()[id]; if (!u) throw new Error('その写真はありません'); return { id, url: u }; },
+    getThumbs: (ids) => ({ thumbs: {}, missing: ids.filter((id) => pget()[id]) }),
+    setThumb: () => ({ ok: true }),
     reorderLists: (names) => { localStorage.setItem(LK, JSON.stringify(names)); return all(); },
     reorder: (list, ids) => { const a = load(); a.forEach(x => { const i = ids.indexOf(x.id); if (x.list === list && i >= 0) x.sort = i; }); save(a); return all(); },
     undoneAll: (list) => { const a = load(); a.forEach(x => { if (x.list === list && x.done) { x.done = false; x.doneBy = ''; x.doneAt = ''; } }); save(a); return all(); },
@@ -531,7 +533,7 @@ function render() {
   const near = st.tab === '予定' || st.sel ? [] : st.items.filter((o) => o.list === '予定' && !o.done && o.due && !isLate(o) && daysTo(o) >= 0 && daysTo(o) <= 1).sort((x, y) => new Date(x.due) - new Date(y.due));
   const nearHtml = near.length ? `<button type="button" class="nearbar" data-gotab="予定">${near.slice(0, 3).map((o) => `<div><b>${daysTo(o) === 0 ? '今日' : '明日'}</b>${esc(o.title)}${o.allDay ? '' : ' ' + new Date(o.due).getHours() + ':' + String(new Date(o.due).getMinutes()).padStart(2, '0')}</div>`).join('')}${near.length > 3 ? `<div>ほか${near.length - 3}件</div>` : ''}</button>` : '';
   $('main').innerHTML = nearHtml + `<div class="tools">${st.sel ? '<button id="selEnd" class="txt">キャンセル</button>' : '<button id="selStart" class="txt">選択</button><button id="menu" aria-label="表示の設定">' + SVG_MENU + '</button>'}</div>` + h;
-  if (st.tab === PHOTO) $('main').querySelectorAll('img[data-pid]').forEach((im) => { const id = im.dataset.pid; if (!photoCache[id]) loadPhoto(id).then((u) => { im.src = u; }).catch(() => {}); });
+  if (st.tab === PHOTO) $('main').querySelectorAll('img[data-pid]').forEach((im) => { const id = im.dataset.pid; if (!thumbCache[id]) loadThumb(id).then((u) => { im.src = u; }).catch(() => {}); });
   $('selbar').classList.toggle('show', !!st.sel);
   $('fab').style.display = st.sel ? 'none' : '';
   if (st.sel) {
@@ -560,7 +562,7 @@ function card(o) {
       <div class="ttl">${o.pinned && !o.done ? `<span class="pin">${SVG_PIN}</span>` : ''}${esc(o.title)}${o.list === SHOP && !o.done ? ((tw) => !tw ? '' : tw.low ? '<span class="from">少ない</span>' : '<span class="from has">家にある</span>')(twinOf(o, STOCK)) : ''}</div>
       ${o.memo ? `<div class="memo">${linkify(o.memo)}</div>` : ''}
       ${meta}
-      ${(o.photos || []).length ? (o.list === PHOTO ? `<div class="pgrid">${o.photos.map((id) => `<img data-view="${esc(id)}" data-pid="${esc(id)}" src="${photoCache[id] || ''}" alt="">`).join('')}</div>` : `<div class="pmark">${SVG_IMG}${o.photos.length}</div>`) : ''}
+      ${(o.photos || []).length ? (o.list === PHOTO ? `<div class="pgrid">${o.photos.map((id) => `<img data-view="${esc(id)}" data-pid="${esc(id)}" src="${thumbCache[id] || ''}" alt="">`).join('')}</div>` : `<div class="pmark">${SVG_IMG}${o.photos.length}</div>`) : ''}
     </div>
     ${o.list === STOCK && !o.done ? `<div class="stk">${hasQty(o) ? `<button class="qb" data-qm="${esc(o.id)}" aria-label="1つ使った">−</button><span class="q">${fmtQty(o.qty)}</span>` : ''}<button class="lowb ${o.low ? 'on' : ''}" data-low="${esc(o.id)}">少ない</button></div>` : ''}
     ${assignAv(o, true)}</div>`;
@@ -797,28 +799,65 @@ function whenOf(iso) {
   const rel = diff === 0 ? '今日' : diff === -1 ? '昨日' : (d.getMonth() + 1) + '/' + d.getDate();
   return rel + ' ' + d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0');
 }
-const photoCache = {};
+// 写真：一覧は小さい版（THUMB）、押したときだけ大きい版。どちらも端末の中（IndexedDB）に写しを置き、開き直しても取りに行かない（2026-12-06）
+const THUMB = 360;
+const photoCache = {}, thumbCache = {};
+const idb = (() => { let p; return () => p || (p = new Promise((ok) => { try { const r = indexedDB.open('futari_photos', 1); r.onupgradeneeded = () => r.result.createObjectStore('p'); r.onsuccess = () => ok(r.result); r.onerror = () => ok(null); } catch (e) { ok(null); } })); })();
+function idbGet(k) { return idb().then((db) => !db ? null : new Promise((ok) => { try { const q = db.transaction('p').objectStore('p').get(k); q.onsuccess = () => ok(q.result || null); q.onerror = () => ok(null); } catch (e) { ok(null); } })); }
+function idbPut(k, v) { idb().then((db) => { if (db) try { db.transaction('p', 'readwrite').objectStore('p').put(v, k); } catch (e) {} }); }
 function loadPhoto(id) {
   if (photoCache[id]) return Promise.resolve(photoCache[id]);
-  return request('getPhoto', [id]).then((r) => (photoCache[id] = r.url));
+  return idbGet('f:' + id).then((u) => u || request('getPhoto', [id]).then((r) => { idbPut('f:' + id, r.url); return r.url; })).then((u) => (photoCache[id] = u));
+}
+const thumbWait = {}, thumbQ = [], makeQ = []; let thumbT = null, making = 0;
+function loadThumb(id) {
+  if (thumbCache[id]) return Promise.resolve(thumbCache[id]);
+  if (thumbWait[id]) return thumbWait[id].p;
+  const w = {}; w.p = new Promise((ok, ng) => { w.ok = ok; w.ng = ng; }); thumbWait[id] = w;
+  idbGet('t:' + id).then((u) => { if (u) return thumbDone(id, u); thumbQ.push(id); if (!thumbT) thumbT = setTimeout(thumbFlush, 30); });
+  return w.p;
+}
+function thumbDone(id, u) { thumbCache[id] = u; const w = thumbWait[id]; delete thumbWait[id]; if (w) w.ok(u); }
+function thumbFail(id, e) { const w = thumbWait[id]; delete thumbWait[id]; if (w) w.ng(e); }
+function thumbFlush() {
+  thumbT = null;
+  const ids = thumbQ.splice(0, 40);
+  if (thumbQ.length) thumbT = setTimeout(thumbFlush, 0);
+  if (!ids.length) return;
+  request('getThumbs', [ids]).then((r) => {
+    const got = r.thumbs || {}, miss = r.missing || [];
+    ids.forEach((id) => { if (got[id]) { idbPut('t:' + id, got[id]); thumbDone(id, got[id]); } else if (miss.includes(id)) makeQ.push(id); else thumbFail(id, new Error('その写真はありません')); });
+    thumbMake();
+  }).catch((e) => ids.forEach((id) => thumbFail(id, e)));
+}
+// 小さい版がまだ無い写真（前からある分）は、大きい版を1回だけ取って端末で縮め、サーバーにも置いておく（もう1台は小さい版から取れる）
+function thumbMake() {
+  while (making < 2 && makeQ.length) {
+    const id = makeQ.shift(); making++;
+    loadPhoto(id).then((u) => shrinkUrl(u, THUMB)).then((t) => { idbPut('t:' + id, t); thumbDone(id, t); request('setThumb', [id, t]).catch(() => {}); })
+      .catch((e) => thumbFail(id, e)).then(() => { making--; thumbMake(); });
+  }
+}
+function shrinkUrl(src, max) {
+  return new Promise((ok, ng) => {
+    const im = new Image();
+    im.onerror = () => ng(new Error('写真を読めなかった'));
+    im.onload = () => {
+      const k = Math.min(1, max / Math.max(im.width, im.height));
+      const c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+      c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+      ok(c.toDataURL('image/jpeg', max > 1600 ? 0.85 : 0.8));
+    };
+    im.src = src;
+  });
 }
 function shrink(file, max = 1600) {
   return new Promise((ok, ng) => {
     const fr = new FileReader();
     fr.onerror = () => ng(new Error('写真を読めなかった'));
-    fr.onload = () => {
-      const im = new Image();
-      im.onerror = () => ng(new Error('写真を読めなかった'));
-      im.onload = () => {
-        const k = Math.min(1, max / Math.max(im.width, im.height));
-        const c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
-        c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
-        ok(c.toDataURL('image/jpeg', max > 1600 ? 0.85 : 0.8));
-      };
-      im.src = fr.result;
-    };
+    fr.onload = () => ok(fr.result);
     fr.readAsDataURL(file);
-  });
+  }).then((src) => shrinkUrl(src, max));
 }
 function viewPhoto(url) { $('viewer').innerHTML = `<button class="vx" aria-label="閉じる">×</button><img src="${url}" alt="">`; $('viewer').classList.add('show'); zoomReset(); }
 // 写真の拡大：指2本で広げる・ダブルタップで2.5倍／戻す・拡大中は指1本でずらす（本人 2026-11-26「写真取り込んだの拡大して見れない」）
@@ -950,16 +989,16 @@ function openSheet(o) {
   $('sAll2').onclick = () => { const all = st.users.every((u) => assign.has(u)); st.users.forEach((u) => all ? assign.delete(u) : assign.add(u)); syncAssign(); };
   syncAssign();
   const oldPhotos = o ? (o.photos || []).slice() : [];
-  const removed = new Set(); const added = [];
+  const removed = new Set(); const added = [], addedT = [];
   const drawThumbs = () => {
     const box = $('sThumbs'); if (!box) return;
     const keep = oldPhotos.filter((id) => !removed.has(id));
-    box.innerHTML = keep.map((id) => `<span class="th" data-old="${id}"><img data-pid="${id}" src="${photoCache[id] || ''}" alt=""><b data-rm-old="${id}">×</b></span>`).join('')
-      + added.map((u, i) => `<span class="th"><img src="${u}" alt=""><b data-rm-new="${i}">×</b></span>`).join('');
-    keep.filter((id) => !photoCache[id]).forEach((id) => loadPhoto(id).then((u) => { const im = box.querySelector(`[data-pid="${id}"]`); if (im) im.src = u; }).catch(() => {}));
+    box.innerHTML = keep.map((id) => `<span class="th" data-old="${id}"><img data-pid="${id}" src="${thumbCache[id] || ''}" alt=""><b data-rm-old="${id}">×</b></span>`).join('')
+      + added.map((u, i) => `<span class="th"><img src="${addedT[i] || u}" alt=""><b data-rm-new="${i}">×</b></span>`).join('');
+    keep.filter((id) => !thumbCache[id]).forEach((id) => loadThumb(id).then((u) => { const im = box.querySelector(`[data-pid="${id}"]`); if (im) im.src = u; }).catch(() => {}));
   };
   const onFiles = async (files) => {
-    for (const f of [...files].slice(0, 5 - added.length)) { try { added.push(await shrink(f, curList === PHOTO ? 2400 : 1600)); } catch (e) { toast(e.message); } }
+    for (const f of [...files].slice(0, 5 - added.length)) { try { const u = await shrink(f, curList === PHOTO ? 2400 : 1600); const t = await shrinkUrl(u, THUMB); added.push(u); addedT.push(t); } catch (e) { toast(e.message); } }
     drawThumbs();
   };
   $('sPick').onchange = (e) => { onFiles(e.target.files); e.target.value = ''; };
@@ -967,7 +1006,7 @@ function openSheet(o) {
   $('sThumbs').onclick = (e) => {
     const ro = e.target.closest('[data-rm-old]'), rn = e.target.closest('[data-rm-new]');
     if (ro) { removed.add(ro.dataset.rmOld); drawThumbs(); return; }
-    if (rn) { added.splice(Number(rn.dataset.rmNew), 1); drawThumbs(); return; }
+    if (rn) { added.splice(Number(rn.dataset.rmNew), 1); addedT.splice(Number(rn.dataset.rmNew), 1); drawThumbs(); return; }
     const im = e.target.closest('img'); if (im && im.src) viewPhoto(im.src);
   };
   drawThumbs();
@@ -1017,7 +1056,7 @@ function openSheet(o) {
       if (all) due = new Date(y, m - 1, dd).toISOString();
       else { const tv = $('sTime').value || '09:00'; const [hh, mm] = tv.split(':').map(Number); due = new Date(y, m - 1, dd, hh, mm).toISOString(); }
     }
-    const data = { list: curList, title, memo: $('sMemo').value, due, allDay: all, remindMin: dv ? Number($('sRem').value) : -1, pinned, assign: [...assign], user: me(), newPhotos: added.slice(), removePhotos: [...removed], noStock: $('sToStock') ? !$('sToStock').checked : (o ? !!o.noStock : false), repeat: $('sRep') ? $('sRep')._get() : (o ? o.repeat || null : null), exp: $('sExp') ? ($('sExp').value ? new Date($('sExp').value + 'T00:00:00').toISOString() : '') : (o ? o.exp || '' : ''), qty: $('sQty') ? parseQty($('sQty').value) : (o && hasQty(o) ? o.qty : '') };
+    const data = { list: curList, title, memo: $('sMemo').value, due, allDay: all, remindMin: dv ? Number($('sRem').value) : -1, pinned, assign: [...assign], user: me(), newPhotos: added.slice(), newThumbs: addedT.slice(), removePhotos: [...removed], noStock: $('sToStock') ? !$('sToStock').checked : (o ? !!o.noStock : false), repeat: $('sRep') ? $('sRep')._get() : (o ? o.repeat || null : null), exp: $('sExp') ? ($('sExp').value ? new Date($('sExp').value + 'T00:00:00').toISOString() : '') : (o ? o.exp || '' : ''), qty: $('sQty') ? parseQty($('sQty').value) : (o && hasQty(o) ? o.qty : '') };
     closeSheet();
     if (isNew) { const top = () => { window.scrollTo(0, 0); if (document.scrollingElement) document.scrollingElement.scrollTop = 0; }; setTimeout(top, 50); call('addItem', [data], () => setTimeout(top, 80)); }
     else call('updateItem', [o.id, data]);
