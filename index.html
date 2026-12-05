@@ -263,7 +263,7 @@ const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 let api;
 // ---- 買い物リスト ⇄ 家にあるもの（本人 2026-11-26）：買ったら家へ・使い切ったら買い物へ・家にある物を買い物に足すと知らせる ----
 // 画面の版。開いたときと表に戻ったときに新しい版が出ていれば読み込み直す（iPhone が古い画面を使い回すため・2026-11-26）
-const APP_VER = '202612060512';
+const APP_VER = '202612060517';
 function checkVer() {
   if (location.protocol !== 'https:') return;
   fetch(location.pathname + '?v=' + Date.now(), { cache: 'no-store' }).then((r) => r.text()).then((t) => {
@@ -876,6 +876,9 @@ function zoomAt(cx, cy, ns) {
 (() => {
   const v = $('viewer'); let p0 = null, last = 0, moved = false, tapT = null;
   const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  // 閉じた直後のタップが下の画面（今日・明日の帯など）に抜けないよう、少しのあいだ押しても効かなくする（本人 2026-12-06「×を押すと予定タブに戻る」）
+  const close = () => { v.classList.remove('show'); suppressClick = true; setTimeout(() => { suppressClick = false; }, 450); };
+  v.addEventListener('touchend', (e) => { if (!moved && !e.touches.length && e.target.closest('.vx')) { e.preventDefault(); close(); } }, { passive: false });
   v.addEventListener('touchstart', (e) => {
     moved = false;
     if (e.touches.length === 2) p0 = { d: dist(e.touches), s: Z.s, cx: (e.touches[0].clientX + e.touches[1].clientX) / 2, cy: (e.touches[0].clientY + e.touches[1].clientY) / 2 };
@@ -891,12 +894,12 @@ function zoomAt(cx, cy, ns) {
     p0 = null;
   }, { passive: true });
   v.addEventListener('click', (e) => {
-    if (e.target.closest('.vx')) { v.classList.remove('show'); return; }
+    if (e.target.closest('.vx')) { close(); return; }
     if (moved) return;
     const now = Date.now();
     if (now - last < 300) { clearTimeout(tapT); last = 0; Z.s > 1 ? zoomReset() : zoomAt(e.clientX, e.clientY, 2.5); return; }
     last = now;
-    tapT = setTimeout(() => { if (Z.s === 1) v.classList.remove('show'); }, 300);
+    tapT = setTimeout(() => { if (Z.s === 1) close(); }, 300);
   });
   v.addEventListener('wheel', (e) => { e.preventDefault(); zoomAt(e.clientX, e.clientY, Z.s * (e.deltaY < 0 ? 1.2 : 1 / 1.2)); }, { passive: false });
 })();
