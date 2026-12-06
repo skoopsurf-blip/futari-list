@@ -223,6 +223,40 @@ main { padding: 10px 12px calc(100px + var(--safe-b)); }
 .whos .av { width: 64px; height: 64px; }
 .whos button.on .av { box-shadow: 0 0 0 3px var(--accent); }
 #toast { position: fixed; left: 50%; bottom: calc(100px + var(--safe-b)); transform: translateX(-50%); background: #3A3A3E; color: #fff; padding: 10px 16px; border-radius: 20px; font-size: 14px; display: none; z-index: 60; max-width: 90%; text-align: center; }
+/* 値段くらべ（2026-12-07） */
+.pp { flex: none; border: 0; background: none; color: var(--text2); font-size: 12px; padding: 6px 2px; white-space: nowrap; }
+.pp.cheap { color: var(--accent); font-weight: 700; }
+.tools #prOpen { margin-right: auto; color: var(--accent); font-weight: 700; }
+#prv { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: none; z-index: 12; align-items: flex-end; }
+#prv.show { display: flex; }
+#prv .panel { min-height: 75%; }
+.phead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+.phead h2 { margin: 0; }
+.px { border: 0; background: none; color: var(--text2); font-size: 28px; line-height: 1; padding: 0 4px; }
+#prvp input:not([type=file]) { width: 100%; background: var(--card2); border: 1px solid var(--line); color: var(--text); border-radius: 10px; padding: 10px 12px; font-size: 16px; font-family: inherit; }
+.prow { display: flex; gap: 8px; margin-bottom: 10px; }
+.prow input { flex: 1; min-width: 0; }
+.prow .btn { flex: none; padding: 10px 12px; font-size: 14px; }
+.pnote { color: var(--text2); font-size: 13px; padding: 10px 2px; text-align: center; line-height: 1.6; }
+.pcard { background: var(--card2); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; }
+.pcard .ph { display: flex; align-items: center; gap: 8px; }
+.pcard .pr { margin-left: auto; font-weight: 700; font-size: 17px; }
+.ps { font-size: 12px; color: var(--text2); margin-top: 4px; line-height: 1.5; }
+.pm div { display: flex; gap: 8px; font-size: 12px; color: var(--text2); padding: 5px 0; border-top: 1px solid var(--line); margin-top: 4px; }
+.pm span:nth-child(2) { flex: 1; }
+.prare { font-size: 10px; border: 1px solid var(--text2); color: var(--text2); border-radius: 999px; padding: 0 6px; }
+.pest { border: 1px dashed #666; border-radius: 10px; padding: 10px 12px; color: var(--text2); font-size: 13px; margin: 8px 0; line-height: 1.6; }
+.pest small { font-size: 11px; color: #777; }
+.padd { width: 100%; margin-top: 10px; }
+.pl { font-size: 12px; color: var(--text2); margin: 10px 0 4px; }
+.pchips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.pchips .chip.on { background: var(--accent); color: #fff; }
+.pbig { font-weight: 700; margin: 6px 0; }
+.pbig.red { color: var(--late); } .pbig.ok { color: #6FCF7F; }
+.pline { display: flex; gap: 8px; align-items: center; font-size: 13px; padding: 7px 0; border-bottom: 1px solid var(--line); }
+.pline span:first-child { flex: 1; } .pline small { color: var(--text2); }
+#prvp .acts { display: flex; gap: 10px; margin-top: 14px; } #prvp .acts .btn { flex: 1; }
+.btn:disabled { background: #48484C; color: #8A8A8F; }
 </style>
 </head>
 <body>
@@ -245,6 +279,7 @@ main { padding: 10px 12px calc(100px + var(--safe-b)); }
   <button id="selDel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>削除</button>
 </div>
 <div id="sheet"><div class="panel" id="panel"></div></div>
+<div id="prv"><div class="panel" id="prvp"></div></div>
 <div id="ask"><div class="panel"><h2 id="asktitle">どちらが使ってる？</h2><div style="font-size:13px;color:#9A9A9F">この端末で一度選べば覚えておく</div><div class="whos" id="askwho"></div></div></div>
 <div id="cf"><div class="panel"><div id="cfmsg" style="font-size:16px;line-height:1.6"></div><div class="acts"><button class="btn sub" id="cfno">やめる</button><button class="btn del" id="cfyes">消す</button></div></div></div>
 <div id="viewer"></div>
@@ -263,7 +298,7 @@ const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 let api;
 // ---- 買い物リスト ⇄ 家にあるもの（本人 2026-11-26）：買ったら家へ・使い切ったら買い物へ・家にある物を買い物に足すと知らせる ----
 // 画面の版。開いたときと表に戻ったときに新しい版が出ていれば読み込み直す（iPhone が古い画面を使い回すため・2026-11-26）
-const APP_VER = '202612060517';
+const APP_VER = '202612070735';
 function checkVer() {
   if (location.protocol !== 'https:') return;
   fetch(location.pathname + '?v=' + Date.now(), { cache: 'no-store' }).then((r) => r.text()).then((t) => {
@@ -360,13 +395,27 @@ if (!KEY_ && LOCAL) {
   const nextOf = (r, base) => { const d = new Date(base); if (r.t === 'day') d.setDate(d.getDate() + 1); else if (r.t === 'nday') d.setDate(d.getDate() + r.n); else if (r.t === 'nweek') d.setDate(d.getDate() + 7 * r.n); else if (r.t === 'week') { for (let i = 1; i <= 7; i++) { d.setDate(d.getDate() + 1); if (r.days.includes(d.getDay())) break; } } else { const y = d.getFullYear(), m = d.getMonth() + 1; d.setFullYear(y, m, Math.min(r.dom, new Date(y, m + 1, 0).getDate())); } const t = new Date(); t.setHours(0, 0, 0, 0); return d < t ? nextOf(r, d) : d; };
   api.addItem = (d) => { if (d.list === PHOTO && !String(d.title || '').trim()) d = Object.assign({}, d, { title: photoTitle() }); const r = _add(d); const a = load(); a[a.length - 1].qty = d.qty === '' || d.qty === null || d.qty === undefined ? null : Number(d.qty); a[a.length - 1].repeat = d.repeat || null; a[a.length - 1].noStock = !!d.noStock; a[a.length - 1].exp = d.exp || ''; save(a); return all(); };
   api.updateItem = (id, d) => { _upd(id, d); const a = load(); const o = a.find(x => x.id === id); o.qty = d.qty === '' || d.qty === null || d.qty === undefined ? null : Number(d.qty); o.repeat = d.repeat || null; o.exp = d.exp || ''; o.noStock = !!d.noStock; save(a); return all(); };
+
+  // 値段くらべのお試し
+  const PB = (() => { const d = (n) => { const t = new Date(Date.now() - n * 864e5); return t.getFullYear() + '/' + String(t.getMonth() + 1).padStart(2, '0') + '/' + String(t.getDate()).padStart(2, '0'); }; const a = [];
+    [0, 7, 14, 21, 28].forEach((n) => { a.push(['トライアル', 'TRIAL', '活きもやし（もやし）', 28, 1, d(n), 'r', 'もやし もやし', '200g']); a.push(['トライアル', 'TRIAL', '玉葱国産パック（玉ねぎ）', 137, 1, d(n), 'r', '玉ねぎ たまねぎ', '3個']); a.push(['トライアル', 'TRIAL', '北海道牧場のさわやか（牛乳）', 198, 1, d(n), 'r', '牛乳 ぎゅうにゅう', '1000ml']); });
+    [3, 10, 17].forEach((n) => { a.push(['コープ', 'COOP', 'もやし', 29, 1, d(n), 'r', 'もやし もやし', '200g']); a.push(['コープ', 'COOP', 'たまねぎ（玉ねぎ）', 99, 1, d(n), 'r', '玉ねぎ たまねぎ', '3個']); });
+    a.push(['産直生鮮市場', '産直生鮮市場', 'もやし', 18, 1, d(2), 'p', 'もやし もやし', '200g']);
+    return a; })();
+  api.priceBook = () => PB;
+  api.findPriceNames = (q, names) => ({ names: names.filter((n) => normT(n).includes(normT(q))) });
+  api.readPriceTag = () => ({ name: '緑豆もやし', price: 29, size: '200g', store: '' });
+  api.estimatePrice = () => ({ ok: true, size: '1本', low: 100, high: 250, note: '夏は安く冬は高め' });
+  api.savePrice = (d) => ({ chain: pChain(d.store) });
   window.__mock = true;
 }
 // (mock helpers above)
+// 端末ごとの印。知らない端末から入ったらサーバーが本人にメールする（2026-12-07）
+function devId() { let d = get('futari_dev'); if (!d || !/^[a-z0-9]{16}$/.test(d)) { d = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join(''); put('futari_dev', d); } return d; }
 function request(fn, args) {
   if (window.__mock) return new Promise((ok, ng) => setTimeout(() => { try { ok(api[fn](...args)); } catch (e) { ng(e); } }, 150));
   if (!KEY_) return Promise.reject(new Error('鍵つきのURLで開いてね'));
-  return fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ k: KEY_, fn, args, pin: get('futari_pin') || '' }) })
+  return fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ k: KEY_, fn, args, pin: get('futari_pin') || '', dev: devId(), ua: navigator.userAgent, uc: st.uc || '' }) })
     .then((r) => r.json()).then((j) => { if (!j.ok) throw new Error(j.error || 'エラー'); return j.data; });
 }
 
@@ -423,6 +472,7 @@ function call(fn, args, done) {
         try { render(); } catch (e) { console.error(e); toast('表示でエラー：' + e.message); }
       }
       done && done(true);
+      if (fn === 'getAll') pbLoad();
     }, (e) => {
       end();
       const m = (e && e.message) || '';
@@ -502,7 +552,7 @@ function render() {
   const grouped = prefs.group && /買い物/.test(st.tab);
   const lowCard = (o) => `<div class="item">
     <button class="chk" data-restock="${esc(o.id)}" aria-label="買った">${ICON.check}</button>
-    <div class="body" data-edit="${esc(o.id)}"><div class="ttl">${esc(o.title)}<span class="from">少ない</span></div>${hasQty(o) ? `<div class="meta"><span class="sub">家に ${fmtQty(o.qty)}</span></div>` : ''}</div></div>`;
+    <div class="body" data-edit="${esc(o.id)}"><div class="ttl">${esc(o.title)}<span class="from">少ない</span></div>${hasQty(o) ? `<div class="meta"><span class="sub">家に ${fmtQty(o.qty)}</span></div>` : ''}</div>${pTagFor(o)}</div>`;
   const lw = st.sel ? [] : lows;
   if (grouped && (open.length || lw.length)) {
     // 家にあるものの「少ない」も、名前の最後のかっこ書きのお店の見出しの下に入れる（本人 2026-11-26）
@@ -513,7 +563,8 @@ function render() {
       .forEach((x) => { learned[normT(x.title.replace(RX, ''))] = RX.exec(x.title)[1].trim(); });
     const shop = (o) => { const m = RX.exec(o.title); return m ? m[1].trim() : (learned[normT(o.title)] || ''); };
     const names = [...new Set(open.concat(lw).map(shop))].sort((a, b) => (a === '') - (b === '') || a.localeCompare(b, 'ja'));
-    h += names.map((n) => `<div class="grp">${n ? esc(n) : 'お店の指定なし'}</div>` + open.filter((o) => shop(o) === n).map(card).join('') + lw.filter((o) => shop(o) === n).map(lowCard).join('')).join('');
+    h += names.map((n) => `<div class="grp">${n ? esc(n) : 'お店の指定なし'}</div>` + ((pHdr = n), open.filter((o) => shop(o) === n).map(card).join('') + lw.filter((o) => shop(o) === n).map(lowCard).join(''))).join('');
+    pHdr = null;
   } else if (st.tab === STOCK && prefs.cat && !st.sel && open.length) {
     // 家にあるものを種類で分ける（本人 2026-11-26）。期限が近い物・少ない物は一番上の『すぐ見る』
     const hot = (o) => { const e = expInfo(o); return (e && e.k <= 3) || o.low; };
@@ -532,7 +583,7 @@ function render() {
   // どのタブでも、今日・明日の予定を上に1行ずつ出す（押すと予定タブへ）（本人 2026-11-26）
   const near = st.tab === '予定' || st.sel ? [] : st.items.filter((o) => o.list === '予定' && !o.done && o.due && !isLate(o) && daysTo(o) >= 0 && daysTo(o) <= 1).sort((x, y) => new Date(x.due) - new Date(y.due));
   const nearHtml = near.length ? `<button type="button" class="nearbar" data-gotab="予定">${near.slice(0, 3).map((o) => `<div><b>${daysTo(o) === 0 ? '今日' : '明日'}</b>${esc(o.title)}${o.allDay ? '' : ' ' + new Date(o.due).getHours() + ':' + String(new Date(o.due).getMinutes()).padStart(2, '0')}</div>`).join('')}${near.length > 3 ? `<div>ほか${near.length - 3}件</div>` : ''}</button>` : '';
-  $('main').innerHTML = nearHtml + `<div class="tools">${st.sel ? '<button id="selEnd" class="txt">キャンセル</button>' : '<button id="selStart" class="txt">選択</button><button id="menu" aria-label="表示の設定">' + SVG_MENU + '</button>'}</div>` + h;
+  $('main').innerHTML = nearHtml + `<div class="tools">${st.sel ? '<button id="selEnd" class="txt">キャンセル</button>' : (st.tab === SHOP ? '<button id="prOpen" class="txt">🔍 値段</button>' : '') + '<button id="selStart" class="txt">選択</button><button id="menu" aria-label="表示の設定">' + SVG_MENU + '</button>'}</div>` + h;
   if (st.tab === PHOTO) $('main').querySelectorAll('img[data-pid]').forEach((im) => { const id = im.dataset.pid; if (!thumbCache[id]) loadThumb(id).then((u) => { im.src = u; }).catch(() => {}); });
   $('selbar').classList.toggle('show', !!st.sel);
   $('fab').style.display = st.sel ? 'none' : '';
@@ -565,8 +616,247 @@ function card(o) {
       ${(o.photos || []).length ? (o.list === PHOTO ? `<div class="pgrid">${o.photos.map((id) => `<img data-view="${esc(id)}" data-pid="${esc(id)}" src="${thumbCache[id] || ''}" alt="">`).join('')}</div>` : `<div class="pmark">${SVG_IMG}${o.photos.length}</div>`) : ''}
     </div>
     ${o.list === STOCK && !o.done ? `<div class="stk">${hasQty(o) ? `<button class="qb" data-qm="${esc(o.id)}" aria-label="1つ使った">−</button><span class="q">${fmtQty(o.qty)}</span>` : ''}<button class="lowb ${o.low ? 'on' : ''}" data-low="${esc(o.id)}">少ない</button></div>` : ''}
+    ${o.list === SHOP && !o.done ? pTagFor(o) : ''}
     ${assignAv(o, true)}</div>`;
 }
+// 行の右端の値段。見出しの店（お店でまとめていないときは名前のかっこ書き）を元にする
+let pHdr = null;
+function pTagFor(o) { if (!pv.book) return ''; const m = /[（(]([^（）()]+)[）)]\s*$/.exec(o.title); return pTag(o, pHdr !== null ? pHdr : (m ? m[1].trim() : '')); }
+
+// ---- 値段くらべ（2026-12-07 家計簿から移した）----
+// 値段の記録は家計簿の表にあり、サーバーが食費・日用品の行と店頭の値段だけを渡す
+// 行 = [チェーン, 店名, 品名, 1個の値段, 個数, 'yyyy/MM/dd', 'r'=買った|'p'=店頭, '種類 よみ', 量]
+const PCHAINS = [
+  [/TRIAL|トライアル/i, 'トライアル'], [/COOP|コープ/i, 'コープ'], [/ダイソ|DAISO/i, 'ダイソー'], [/ツルハ/, 'ツルハ'],
+  [/AINZ|アインズ/i, 'アインズ&トルペ'], [/ホクレン/, 'ホクレン'], [/まいばす/, 'まいばすけっと'], [/セブン/, 'セブン'],
+  [/LAWSON|ローソン/i, 'ローソン'], [/ファミリーマート|FamilyMart/i, 'ファミマ'], [/セイコーマート|セコマ|Seicomart/i, 'セコマ'],
+  [/ニトリ/, 'ニトリ'], [/2nd STREET|セカンドストリート/i, '2nd STREET'], [/イオン|AEON|マックスバリュ/i, 'イオン'],
+  [/ラルズ|ビッグハウス|BIG HOUSE/i, 'ビッグハウス'], [/西友|SEIYU/i, '西友'], [/ドン・?キホーテ|ドンキ/, 'ドン・キホーテ'],
+  [/業務スーパー/, '業務スーパー'], [/サツドラ/, 'サツドラ'], [/ダイイチ/, 'ダイイチ'], [/東光/, '東光ストア'], [/ロピア|LOPIA/i, 'ロピア']
+];
+const pChain = (s) => { s = String(s || '').trim(); for (const [r, n] of PCHAINS) if (r.test(s)) return n; return s.split(/[\s　]/)[0] || s; };
+const pBase = (t) => String(t || '').replace(/\s*[（(][^（）()]+[）)]\s*$/, '').trim();
+const pv = { book: null, at: 0, ai: {}, est: {}, q: '', seq: 0 };
+function pcall(fn, args, ms) {
+  const timeout = new Promise((_, ng) => setTimeout(() => ng(new Error('時間がかかっています。もう一度試してね')), ms || 30000));
+  return Promise.race([request(fn, args), timeout]);
+}
+function pbLoad(force) {
+  if (!pv.book) { try { const c = JSON.parse(get('futari_pb') || 'null'); if (Array.isArray(c)) pv.book = c; } catch (e) {} }
+  if (!force && pv.at && Date.now() - pv.at < 300000) return;
+  pv.at = Date.now();
+  pcall('priceBook', []).then((b) => { pv.book = b || []; pv._m = null; put('futari_pb', JSON.stringify(pv.book)); render(); if ($('prv').classList.contains('show')) pvDraw(); }).catch(() => { pv.at = 0; });
+}
+// 量（200g・1L・3個・1/2玉）を {u, n} に
+function pSize(s) { s = String(s || '').normalize('NFKC'); let m = s.match(/(\d+)\s*\/\s*(\d+)\s*(玉|個|本|株|カット)?/); if (m && +m[2]) return { u: '個', n: m[1] / m[2] };
+  m = s.match(/(\d+(?:\.\d+)?)\s*(kg|g|ml|l|cc|リットル)(?![a-z])/i); if (m) { const v = +m[1], k = m[2].toLowerCase(); if (k === 'kg') return { u: 'g', n: v * 1000 }; if (k === 'g') return { u: 'g', n: v }; if (k === 'l' || k === 'リットル') return { u: 'ml', n: v * 1000 }; return { u: 'ml', n: v }; }
+  m = s.match(/(\d+(?:\.\d+)?)\s*(個|玉|本|枚|袋|p|パック|入|コ|束|株|尾|切|食)/i); if (m && +m[1] > 0) return { u: '個', n: +m[1] }; return null; }
+function pPer(r) { const z = pSize(r[8]) || pSize(r[2]); if (!z || !(z.n > 0)) return null; return { u: z.u, n: z.n, v: z.u === '個' ? r[3] / z.n : r[3] / z.n * 100 }; }
+const PUL = { g: '100gあたり', ml: '100mlあたり', '個': '1個あたり' };
+const pPerTxt = (p) => p ? PUL[p.u] + ' ¥' + Math.round(p.v) : '';
+// 品名・種類・よみのどれかが探した語と同じ行（リストの行の右端に出すとき。AI は使わない）
+function pRows(q, yomi) {
+  const key = normT(pBase(q)), ky = normT(yomi || '');
+  if (!pv.book || !key) return [];
+  return pv.book.filter((r) => { if (normT(pBase(r[2])) === key) return true; const t = String(r[7] || '').split(/\s+/).map(normT).filter(Boolean); return t.includes(key) || (ky && t.includes(ky)); });
+}
+// ふだん行く店 ＝ この60日で3回以上（同じ店・同じ日は1回）。たまにしか行かない店の安さでは色を付けない（本人 2026-12-07）
+function pRegular() {
+  if (pv._m) return pv._m;
+  const from = new Date(Date.now() - 60 * 864e5), seen = {}, cnt = {}, all = {};
+  (pv.book || []).forEach((r) => { const k = r[0] + '|' + r[5]; if (seen[k]) return; seen[k] = 1; all[r[0]] = (all[r[0]] || 0) + 1; if (new Date(r[5].replace(/\//g, '-')) >= from) cnt[r[0]] = (cnt[r[0]] || 0) + 1; });
+  pv._m = { reg: new Set(Object.keys(cnt).filter((c) => cnt[c] >= 3)), top: Object.keys(all).sort((a, b) => all[b] - all[a]).slice(0, 10) };
+  return pv._m;
+}
+const pLatest = (rows) => rows.slice().sort((a, b) => b[5].localeCompare(a[5]))[0];
+// 行の右端：見出しの店（無ければいつも買う店）の最新の値段。ふだん行く店のほうが量で割って1割以上かつ20円以上安いときだけ、その店をオレンジで
+function pTag(o, hdr) {
+  const rows = pRows(o.title, o.yomi);
+  if (!rows.length) return '';
+  const by = {}; rows.forEach((r) => (by[r[0]] = by[r[0]] || []).push(r));
+  const usual = Object.keys(by).sort((a, b) => by[b].length - by[a].length || pLatest(by[b])[5].localeCompare(pLatest(by[a])[5]))[0];
+  let base = hdr ? pChain(hdr) : '', named = !hdr;
+  if (!by[base]) { base = usual; named = true; }
+  const b = pLatest(by[base]), pb = pPer(b), reg = pRegular().reg;
+  let best = null;
+  Object.keys(by).forEach((c) => {
+    if (c === base || !reg.has(c)) return;
+    const r = pLatest(by[c]), pc = pPer(r);
+    let save = 0;
+    if (pb && pc && pb.u === pc.u) { if (pc.v <= pb.v * 0.9) save = (pb.v - pc.v) * (pb.u === '個' ? pb.n : pb.n / 100); }
+    else if (!pb && !pc && normT(pBase(r[2])) === normT(pBase(b[2])) && r[3] <= b[3] * 0.9) save = b[3] - r[3];
+    if (save >= 20 && (!best || save > best.save)) best = { c, r, save };
+  });
+  const q = esc(pBase(o.title));
+  if (best) return `<button class="pp cheap" data-price="${q}">${esc(best.c)} ¥${best.r[3]}</button>`;
+  return `<button class="pp" data-price="${q}">${named ? esc(base) + ' ' : ''}¥${b[3]}</button>`;
+}
+
+// ---- 値段の画面（買い物リストの「🔍 値段」と、行の右端の値段から開く）----
+function openPrice(q) {
+  pv.q = q || ''; pv.form = null;
+  $('prv').classList.add('show');
+  pbLoad();
+  pvDraw();
+}
+function closePrice() { $('prv').classList.remove('show'); }
+function pMerge(q) {
+  const key = normT(q), ai = pv.ai[key];
+  if (!pv.book || !key) return [];
+  const kh = (r) => String(r[7] || '').split(/\s+/).map(normT).includes(key);
+  if (ai && ai.ok) { const s = new Set(ai.names); return pv.book.filter((r) => s.has(r[2]) || normT(pBase(r[2])) === key || kh(r)); }
+  return pv.book.filter((r) => normT(r[2]).includes(key) || kh(r) || normT(r[7] || '').includes(key));
+}
+function pAsk(q, after) {
+  const key = normT(q);
+  if (!key || pv.ai[key] || !pv.book) return;
+  pv.ai[key] = { wait: true };
+  pcall('findPriceNames', [q, [...new Set(pv.book.map((r) => r[2]))]]).then((r) => { pv.ai[key] = { ok: !r.error, names: r.names || [] }; after(); }, () => { pv.ai[key] = { ok: false, names: [] }; after(); });
+}
+function pEst(q, after) {
+  const key = normT(q);
+  if (!key || pv.est[key]) return;
+  pv.est[key] = { wait: true };
+  pcall('estimatePrice', [q]).then((r) => { pv.est[key] = r || { ok: false }; after(); }, () => { pv.est[key] = { ok: false }; after(); });
+}
+function pEstHtml(q) {
+  const e = pv.est[normT(q)];
+  if (!e) return '';
+  if (e.wait) return '<div class="pnote">相場の目安をAIに聞いています…</div>';
+  if (!e.ok) return '';
+  return `<div class="pest"><b>目安（AI）</b>${e.size ? ' ' + esc(e.size) : ''} ¥${e.low}${e.high > e.low ? '〜¥' + e.high : ''}${e.note ? '<br><span>' + esc(e.note) + '</span>' : ''}<br><small>AIの知っている一般的な値段。どこかの店の今日の値段ではありません</small></div>`;
+}
+function pGroups(rows) {
+  const by = {}; rows.forEach((r) => (by[r[0]] = by[r[0]] || []).push(r));
+  const gs = Object.keys(by).map((c) => { const l = by[c].sort((a, b) => b[5].localeCompare(a[5])); return { chain: c, rows: l, last: l[0], min: Math.min(...l.map((r) => r[3])), per: pPer(l[0]) }; });
+  const u = gs.length && gs.every((g) => g.per && g.per.u === gs[0].per.u) ? gs[0].per.u : '';
+  gs.byPer = u;
+  return gs.sort((a, b) => u ? a.per.v - b.per.v : a.last[3] - b.last[3]);
+}
+// いちばん安いふだん行く店（リストに入れるときのかっこ書きに使う）
+function pCheapRegular(rows) {
+  const reg = pRegular().reg, gs = pGroups(rows.filter((r) => reg.has(r[0])));
+  return gs.length ? gs[0].chain : '';
+}
+function pvDraw() {
+  const p = $('prvp');
+  if (pv.form) return pvForm();
+  p.innerHTML = `<div class="phead"><h2>値段くらべ</h2><button class="px" id="pClose" aria-label="閉じる">×</button></div>
+    <div class="prow"><input id="pq" type="search" placeholder="品名で探す（例 もやし）" value="${esc(pv.q)}" enterkeyhint="search">
+    <button class="btn sub" id="pTag">📷 値札</button><button class="btn sub" id="pAdd">✏️</button></div>
+    <input id="pFile" type="file" accept="image/*" capture="environment" style="display:none">
+    <div id="pres"></div>`;
+  $('pClose').onclick = closePrice;
+  $('pAdd').onclick = () => { pv.form = { name: $('pq').value.trim() }; pvDraw(); };
+  $('pTag').onclick = () => { $('pFile').value = ''; $('pFile').click(); };
+  $('pFile').onchange = pTagPicked;
+  let h = null;
+  $('pq').oninput = () => { clearTimeout(h); pv.q = $('pq').value.trim(); pvList(false); h = setTimeout(() => pvList(true), 700); };
+  pvList(true);
+}
+function pvList(ai) {
+  const el = $('pres'), q = pv.q, key = normT(q), seq = ++pv.seq;
+  if (!el) return;
+  if (!pv.book) { el.innerHTML = '<div class="pnote">読み込み中…</div>'; return; }
+  if (!q) { const st2 = new Set(pv.book.map((r) => r[0])).size; el.innerHTML = `<div class="pnote">${pv.book.length}件の値段（${st2}店）から探せます。<br>店では 📷 値札 を撮ると、その場で他の店とくらべます。</div>`; return; }
+  const redraw = () => { if (seq === pv.seq || pv.q === q) pvList(false); };
+  const rows = pMerge(q), wait = !pv.ai[key] || pv.ai[key].wait;
+  const inList = st.items.some((x) => x.list === SHOP && !x.done && keyOf(x.title) === keyOf(q));
+  const addBtn = me() ? `<button class="btn sub padd" id="pToList" ${inList ? 'disabled' : ''}>${inList ? '買い物リストに入っている' : '買い物リストに入れる'}</button>` : '';
+  let h = '';
+  if (!rows.length) h = `<div class="pnote">「${esc(q)}」の値段はまだありません。<br>店で見たら ✏️ か 📷 で記録できます。</div>` + (wait ? '' : pEstHtml(q));
+  else {
+    const gs = pGroups(rows), bp = gs.byPer, reg = pRegular().reg;
+    h = (gs.length > 1 ? `<div class="pnote">${bp ? '量で割った値段（' + PUL[bp] + '）の安い順' : '量が分からない店があるので、値段だけの順'}</div>` : '') + gs.map((g) => {
+      const L = g.last, n = g.rows.length;
+      return `<div class="pcard"><div class="ph" data-pt><b>${esc(g.chain)}</b>${reg.has(g.chain) ? '' : '<span class="prare">たまに</span>'}<span class="pr">¥${L[3].toLocaleString('ja-JP')}</span></div>
+        <div class="ps">${esc(L[2])}${L[8] ? ' ' + esc(L[8]) : ''}${g.per ? '（' + pPerTxt(g.per) + '）' : ''}・${L[5].slice(5)}${L[6] === 'p' ? ' 店頭' : ' 買った'}${n > 1 ? '・' + n + '回' + (g.min < L[3] ? '（安いとき ¥' + g.min + '）' : '') : '・1回だけ'}</div>
+        <div class="pm" style="display:none">${g.rows.map((r) => `<div><span>${r[5].slice(2)}</span><span>${esc(r[2])}${r[6] === 'p' ? ' 店頭' : ''}</span><span>¥${r[3]}</span></div>`).join('')}</div></div>`;
+    }).join('');
+  }
+  el.innerHTML = h + (wait ? '<div class="pnote">AIで似た品名も探しています…</div>' : '') + addBtn;
+  el.querySelectorAll('[data-pt]').forEach((x) => { x.onclick = () => { const m = x.parentNode.querySelector('.pm'); m.style.display = m.style.display === 'none' ? 'block' : 'none'; }; });
+  if ($('pToList')) $('pToList').onclick = () => {
+    const c = pCheapRegular(pMerge(q)), title = c ? pBase(q) + '（' + c + '）' : pBase(q);
+    call('addItem', [{ list: SHOP, title, memo: '', due: '', allDay: false, remindMin: -1, pinned: false, assign: [], user: me(), newPhotos: [], newThumbs: [], removePhotos: [], noStock: false, repeat: null, exp: '', qty: '' }]);
+    toast('「' + title + '」を買い物リストに入れた'); $('pToList').disabled = true; $('pToList').textContent = '買い物リストに入っている';
+  };
+  if (ai && !pv.ai[key]) pAsk(q, redraw);
+  if (!wait && !rows.length && !pv.est[key]) pEst(q, redraw);
+}
+// 記録する画面。店・品名・値段がそろうまで「記録する」は押せない
+function pvForm() {
+  const f = pv.form, p = $('prvp'), top = pRegular().top;
+  const last = get('futari_pstore') || '';
+  if (f.store === undefined) f.store = f.store || last;
+  p.innerHTML = `<div class="phead"><h2>店頭の値段</h2><button class="px" id="pClose" aria-label="閉じる">×</button></div>
+    <div class="pl">店</div><div class="pchips" id="pChips"></div>
+    <input id="fStore" placeholder="店名（上から選ぶか入力）" value="${esc(f.store || '')}">
+    <div class="pl">品名</div><input id="fName" placeholder="例 もやし" value="${esc(f.name || '')}">
+    <div class="pl">量（分かれば）</div><input id="fSize" placeholder="例 200g・1L・3個" value="${esc(f.size || '')}">
+    <div class="pl">値段（税込）</div><input id="fPrice" type="number" inputmode="numeric" placeholder="例 29" value="${f.price || ''}">
+    <div id="fCmp"></div>
+    <div class="acts"><button class="btn sub" id="fBack">戻る</button><button class="btn" id="fSave">記録する</button></div>`;
+  const chips = () => { const cur = $('fStore').value.trim(); $('pChips').innerHTML = top.map((c) => `<button class="chip ${c === cur ? 'on' : ''}" data-c="${esc(c)}">${esc(c)}</button>`).join(''); };
+  const ready = () => { $('fSave').disabled = !($('fStore').value.trim() && $('fName').value.trim() && Number($('fPrice').value) > 0); };
+  const keep = () => { f.store = $('fStore').value.trim(); f.name = $('fName').value.trim(); f.size = $('fSize').value.trim(); f.price = $('fPrice').value; };
+  $('pChips').onclick = (e) => { const b = e.target.closest('[data-c]'); if (!b) return; $('fStore').value = b.dataset.c; chips(); ready(); };
+  $('fStore').oninput = () => { chips(); ready(); };
+  $('fName').oninput = ready; $('fName').onchange = () => { keep(); cmp(); };
+  $('fSize').oninput = $('fPrice').oninput = () => { ready(); keep(); cmp(); };
+  $('pClose').onclick = closePrice;
+  $('fBack').onclick = () => { pv.form = null; pvDraw(); };
+  $('fSave').onclick = () => {
+    keep();
+    const d = { user: me(), store: f.store, name: f.name, price: Math.round(Number(f.price)), size: f.size };
+    $('fSave').disabled = true; $('fSave').textContent = '記録中…';
+    pcall('savePrice', [d]).then((r) => {
+      put('futari_pstore', d.store);
+      if (pv.book) { pv.book.push([r.chain, d.store, d.name, d.price, 1, new Date().toLocaleDateString('ja-JP', { year: 'numeric', month: '2-digit', day: '2-digit' }), 'p', '', d.size]); pv._m = null; put('futari_pb', JSON.stringify(pv.book)); }
+      toast(r.chain + ' ' + d.name + ' ¥' + d.price + ' を記録した');
+      pv.form = null; pv.q = d.name; pvDraw(); render();
+    }, (e) => { toast(e.message || '記録できなかった'); $('fSave').textContent = '記録する'; ready(); });
+  };
+  const cmp = () => {
+    const el = $('fCmp'), name = f.name, price = Number(f.price) || 0, key = normT(name);
+    if (!el) return;
+    if (!pv.book || !name) { el.innerHTML = ''; return; }
+    const rows = pMerge(name);
+    if (!rows.length) { el.innerHTML = '<div class="pnote">ほかの店の記録はまだありません</div>' + pEstHtml(name); if (pv.ai[key] && !pv.ai[key].wait) pEst(name, cmp); else pAsk(name, cmp); return; }
+    const mine = price > 0 ? pPer([0, 0, name, price, 1, '', '', '', f.size]) : null, reg = pRegular().reg;
+    let head = '';
+    if (price > 0) {
+      const same = mine ? pGroups(rows).filter((g) => g.per && g.per.u === mine.u) : [];
+      if (mine && same.length) { const c = same.reduce((a, b) => b.per.v < a.per.v ? b : a), d = mine.v - c.per.v;
+        head = d > 0.5 ? `<div class="pbig red">${esc(c.chain)}のほうが ${PUL[mine.u]} ¥${Math.round(d)} 安い</div>` : `<div class="pbig ok">ここがいちばん安い（${PUL[mine.u]} ¥${Math.round(mine.v)}）</div>`; }
+      else head = `<div class="pnote">${mine ? '量のそろう記録が無いので、値段だけ並べています' : '量を入れると、量で割ってくらべます'}</div>`;
+    }
+    const uq = {}; rows.forEach((r) => { const k = r[0] + '|' + r[2] + '|' + r[3]; if (!uq[k]) uq[k] = { r, n: 0 }; uq[k].n++; if (r[5] > uq[k].r[5]) uq[k].r = r; });
+    const list = Object.values(uq).map((x) => ({ r: x.r, n: x.n, p: pPer(x.r) })).sort((a, b) => mine && a.p && b.p && a.p.u === mine.u && b.p.u === mine.u ? a.p.v - b.p.v : a.r[3] - b.r[3]);
+    el.innerHTML = `<div class="pl">ほかの記録（${rows.length}件）</div>` + head + list.map((x) => `<div class="pline"><span><b>${esc(x.r[0])}</b>${reg.has(x.r[0]) ? '' : ' <span class="prare">たまに</span>'} ${esc(x.r[2])}${x.r[8] ? ' ' + esc(x.r[8]) : ''}${x.p ? '<br><small>' + pPerTxt(x.p) + '</small>' : ''}</span><span>${x.r[5].slice(5)}${x.n > 1 ? '<br><small>ほか' + (x.n - 1) + '回</small>' : ''}</span><b>¥${x.r[3]}</b></div>`).join('');
+    if (!pv.ai[key]) pAsk(name, cmp);
+  };
+  chips(); ready(); cmp();
+}
+function pTagPicked() {
+  const file = $('pFile').files && $('pFile').files[0];
+  if (!file) return;
+  $('pres').innerHTML = '<div class="pnote">値札を読み取り中…</div>';
+  const img = new Image(), url = URL.createObjectURL(file);
+  img.onload = () => {
+    const M = 1600, k = Math.min(1, M / Math.max(img.width, img.height)), c = document.createElement('canvas');
+    c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+    const b64 = c.toDataURL('image/jpeg', 0.85).split(',')[1];
+    pcall('readPriceTag', [b64, 'image/jpeg'], 45000).then((r) => {
+      if (r.error) toast('値札を読めなかった。手で入れてね');
+      pv.form = { name: r.name || '', price: r.price || '', size: r.size || '', store: r.store ? pChain(r.store) : undefined };
+      pvDraw();
+    }, (e) => { toast(e.message || '値札を読めなかった'); pv.form = {}; pvDraw(); });
+  };
+  img.onerror = () => { URL.revokeObjectURL(url); toast('写真を開けなかった'); pvDraw(); };
+  img.src = url;
+}
+$('prv').addEventListener('click', (e) => { if (e.target.id === 'prv') closePrice(); });
 
 function chooseUser(then) {
   $('askwho').innerHTML = CODES.map((c, i) => `<button data-u="${c}" class="${st.uc === c ? 'on' : ''}">${AVS[i]}${dn(st.users[i])}</button>`).join('');
@@ -585,6 +875,9 @@ $('me').addEventListener('click', () => chooseUser(null));
 $('tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (!b) return; st.tab = b.dataset.tab; put('futari_tab', st.tab); st.sel = null; render(); window.scrollTo(0, 0); });
 $('main').addEventListener('click', (e) => {
   if (st.sel) return;
+  if (e.target.closest('#prOpen')) { openPrice(''); return; }
+  const pp = e.target.closest('[data-price]');
+  if (pp) { openPrice(pp.dataset.price); return; }
   if (e.target.closest('a.lk')) return;
   const rs = e.target.closest('[data-restock]');
   if (rs) { const o = st.items.find((x) => x.id === rs.dataset.restock); if (!o) return;
