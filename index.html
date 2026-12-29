@@ -298,7 +298,7 @@ const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 let api;
 // ---- 買い物リスト ⇄ 家にあるもの（本人 2026-11-26）：買ったら家へ・使い切ったら買い物へ・家にある物を買い物に足すと知らせる ----
 // 画面の版。開いたときと表に戻ったときに新しい版が出ていれば読み込み直す（iPhone が古い画面を使い回すため・2026-11-26）
-const APP_VER = '202612142310';
+const APP_VER = '202612300621';
 function checkVer() {
   if (location.protocol !== 'https:') return;
   fetch(location.pathname + '?v=' + Date.now(), { cache: 'no-store' }).then((r) => r.text()).then((t) => {
@@ -727,9 +727,11 @@ function pEstHtml(q) {
   if (!e.ok) return '';
   return `<div class="pest"><b>目安（AI）</b>${e.size ? ' ' + esc(e.size) : ''} ¥${e.low}${e.high > e.low ? '〜¥' + e.high : ''}${e.note ? '<br><span>' + esc(e.note) + '</span>' : ''}<br><small>AIの知っている一般的な値段。どこかの店の今日の値段ではありません</small></div>`;
 }
+// 店ごとの「量で割った値段」に使う行。レシートの肉はグラムが無いので、グラムの分かる行（値札の記録）を先に使う（本人 2026-12-30）
+function pPerRow(l) { const g = l.filter((r) => { const p = pPer(r); return p && p.u !== '個'; }); return g.find((r) => r[2] === l[0][2]) || g[0] || l.find((r) => pPer(r)) || null; }
 function pGroups(rows) {
   const by = {}; rows.forEach((r) => (by[r[0]] = by[r[0]] || []).push(r));
-  const gs = Object.keys(by).map((c) => { const l = by[c].sort((a, b) => b[5].localeCompare(a[5])); return { chain: c, rows: l, last: l[0], min: Math.min(...l.map((r) => r[3])), per: pPer(l[0]) }; });
+  const gs = Object.keys(by).map((c) => { const l = by[c].sort((a, b) => b[5].localeCompare(a[5])); return { chain: c, rows: l, last: l[0], min: Math.min(...l.map((r) => r[3])), perRow: pPerRow(l), per: pPerRow(l) ? pPer(pPerRow(l)) : null }; });
   const u = gs.length && gs.every((g) => g.per && g.per.u === gs[0].per.u) ? gs[0].per.u : '';
   gs.byPer = u;
   return gs.sort((a, b) => u ? a.per.v - b.per.v : a.last[3] - b.last[3]);
@@ -771,8 +773,8 @@ function pvList(ai) {
     h = (gs.length > 1 ? `<div class="pnote">${bp ? '量で割った値段（' + PUL[bp] + '）の安い順' : '量が分からない店があるので、値段だけの順'}</div>` : '') + gs.map((g) => {
       const L = g.last, n = g.rows.length;
       return `<div class="pcard"><div class="ph" data-pt><b>${esc(g.chain)}</b>${reg.has(g.chain) ? '' : '<span class="prare">たまに</span>'}<span class="pr">¥${L[3].toLocaleString('ja-JP')}</span></div>
-        <div class="ps">${esc(L[2])}${L[8] ? ' ' + esc(L[8]) : ''}${g.per ? '（' + pPerTxt(g.per) + '）' : ''}・${L[5].slice(5)}${L[6] === 'p' ? ' 店頭' : ' 買った'}${n > 1 ? '・' + n + '回' + (g.min < L[3] ? '（安いとき ¥' + g.min + '）' : '') : '・1回だけ'}</div>
-        <div class="pm" style="display:none">${g.rows.map((r) => `<div><span>${r[5].slice(2)}</span><span>${esc(r[2])}${r[6] === 'p' ? ' 店頭' : ''}</span><span>¥${r[3]}</span></div>`).join('')}</div></div>`;
+        <div class="ps">${esc(L[2])}${L[8] ? ' ' + esc(L[8]) : ''}${g.per && g.perRow === L ? '（' + pPerTxt(g.per) + '）' : ''}・${L[5].slice(5)}${L[6] === 'p' ? ' 店頭' : ' 買った'}${n > 1 ? '・' + n + '回' + (g.min < L[3] ? '（安いとき ¥' + g.min + '）' : '') : '・1回だけ'}</div>${g.per && g.perRow !== L ? `<div class="ps"><b>${pPerTxt(g.per)}</b>・${esc(g.perRow[2])}${g.perRow[8] ? ' ' + esc(g.perRow[8]) : ''} ¥${g.perRow[3]}・${g.perRow[5].slice(5)}${g.perRow[6] === 'p' ? ' 店頭' : ' 買った'}</div>` : ''}
+        <div class="pm" style="display:none">${g.rows.map((r) => `<div><span>${r[5].slice(2)}</span><span>${esc(r[2])}${r[6] === 'p' ? ' 店頭' : ''}${pPer(r) ? '（' + pPerTxt(pPer(r)) + '）' : ''}</span><span>¥${r[3]}</span></div>`).join('')}</div></div>`;
     }).join('');
   }
   el.innerHTML = h + (wait ? '<div class="pnote">AIで似た品名も探しています…</div>' : '') + addBtn;
